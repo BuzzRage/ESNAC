@@ -3,24 +3,43 @@ version: "3.9"
 
 services:
   traefik:
-    image: traefik:v3.7
-    command:
-      - "--api.insecure=false"
-      - "--api.dashboard=true"
-      - "--providers.docker=true"
-      - "--entrypoints.web.address=:80"
+    image: traefik:latest
+    restart: unless-stopped
     ports:
+      - "443:443"      # HTTPS
       - "80:80"      # HTTP exposé (webtools)
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./Traefik/config:/etc/traefik
+      - ./Traefik/logs:/logs
+      - ./Traefik/letsencrpyt/acme.json:/acme.json
+    networks:
+      - webservices
     env_file:
       - "../.env.run"
     labels:
     #Dashboard
       - "traefik.enable=true"
+      - "traefik.docker.network=webservices"
       - "traefik.http.routers.monitor.rule=Host(`monitor.${DOMAIN:-portal.poc}`)"
-      - "traefik.http.routers.monitor.entrypoints=web"
+      - "traefik.http.routers.monitor.entrypoints=websecure"
       - "traefik.http.routers.monitor.service=api@internal"
+      - "traefik.http.routers.monitor.tls=true"
+      - "traefik.http.routers.monitor.tls.certresolver=letsencrypt"
+    
+    command:
+      - "--configFile=/etc/traefik/traefik.yml"
+      - "--providers.file.directory=/etc/traefik"
+      - "--providers.file.watch=true"
+      - "--providers.docker=true"
+      - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
+      # - "--api.insecure=false"
+      # - "--api.dashboard=true"
   webtools:
     image: php:apache
     env_file:
@@ -32,3 +51,7 @@ services:
       - "traefik.http.routers.webtools.rule=Host(`${DOMAIN:-portal.poc}`)"
       - "traefik.http.routers.webtools.entrypoints=web"
       - "traefik.http.services.webtools.loadbalancer.server.port=80"
+
+networks:
+    webservices:
+        external: true
