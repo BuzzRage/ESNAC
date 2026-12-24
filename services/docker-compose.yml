@@ -3,7 +3,8 @@ version: "3.9"
 
 services:
   traefik:
-    image: traefik:v3.7
+    image: traefik:latest
+    restart: unless-stopped
     command:
       - "--api.insecure=false"
       - "--api.dashboard=true"
@@ -11,8 +12,12 @@ services:
       - "--entrypoints.web.address=:80"
     ports:
       - "80:80"      # HTTP exposé (webtools)
+      - "443:443"    # HTTPS exposé (webtools)
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./Traefik/config:/etc/traefik      # Config
+      - ./Traefik/logs:/logs               # Logs
+      - ./letsencrypt/acme.json:/acme.json # Certificate
     env_file:
       - "../.env.run"
     labels:
